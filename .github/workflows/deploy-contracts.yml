@@ -1,20 +1,57 @@
 name: Deploy contracts
 run-name: Deploy contracts to ${{ inputs.environment }} environment by @${{ github.actor }}
 
+# Environments:
+#   sandbox      = JOC sandbox (chain 1337)
+#   test         = JOC testnet (10081)
+#   stage / prod = JOC mainnet (81)
+# Secrets per environment: PRIVATE_KEY (without 0x), JSON_RPC_URL, OWNER_ADDRESS.
+
 on:
   workflow_dispatch:
     inputs:
       environment:
         description: "Select deployment environment"
         required: true
-        default: test
+        default: sandbox
         type: choice
         options:
+          - sandbox
           - test
           - stage
           - prod
 
 jobs:
+  # WJOCT and the V2 factory on the sandbox: x-gate-project/x-swap-ui#130. No -g: the sandbox
+  # sealer takes the node's eth_gasPrice.
+  deploy-sandbox-contracts:
+    if: ${{ github.event.inputs.environment == 'sandbox' }}
+    environment: sandbox
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+      - name: Setup Node.js v16
+        uses: actions/setup-node@v4
+        with:
+          node-version: 16
+      - name: Install yarn
+        run: npm install -g yarn
+      - name: Install dependencies
+        run: yarn install
+      - name: Compile contracts
+        run: yarn build
+      - name: Deploy contracts
+        run: |
+          echo "Deploying to contracts to environment: sandbox"
+          yarn start -- \
+          -pk 0x${{ secrets.PRIVATE_KEY }} \
+          -j ${{ secrets.JSON_RPC_URL }} \
+          -w9 0x2d29009657e6e83581aA23d6d4D8D37Fa4c053CD \
+          -ncl JOCT \
+          -o ${{ secrets.OWNER_ADDRESS }} \
+          -v2 0xcb4d9616a02042081906dFbaB3daf8695a1c3245
+
   deploy-test-contracts:
     if: ${{ github.event.inputs.environment == 'test' }}
     environment: test
